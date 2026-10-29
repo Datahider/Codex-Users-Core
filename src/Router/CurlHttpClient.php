@@ -8,6 +8,9 @@ use RuntimeException;
 
 final class CurlHttpClient implements HttpClientInterface
 {
+    public const CONNECT_TIMEOUT_SECONDS = 15;
+    public const REQUEST_TIMEOUT_SECONDS = 40;
+
     public function request(string $method, string $url, array $headers, ?string $body = null): array
     {
         $ch = curl_init($url);
@@ -25,6 +28,8 @@ final class CurlHttpClient implements HttpClientInterface
             CURLOPT_HTTPHEADER => $curlHeaders,
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_HEADER => false,
+            CURLOPT_CONNECTTIMEOUT => self::CONNECT_TIMEOUT_SECONDS,
+            CURLOPT_TIMEOUT => self::REQUEST_TIMEOUT_SECONDS,
         ]);
 
         if ($body !== null) {
