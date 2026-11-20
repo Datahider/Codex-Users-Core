@@ -106,6 +106,15 @@ Source of truth для таких skills находится внутри дер�
   transport token и не хранится в Core.
 - Ошибка Router сообщается пользователю явно; команда не передаётся агенту.
 
+## Подключение MCP provider
+
+- `/mcp` работает только в private chat и не принимает аргументов.
+- Core вызывает `POST /api/v1/core/provider-enrollment-code` с пустым JSON
+  object и возвращает пользователю одноразовый код и время его действия.
+- Код вводится в настройках standalone MCP provider (например, расширения
+  Chrome). Он не является provider token и не хранится в Core.
+- Ошибка Router сообщается пользователю явно; команда не передаётся агенту.
+
 Голосовые функции и отправка файлов опциональны. Их параметры не
 блокируют запуск Core:
 
@@ -463,6 +472,44 @@ Core не задаёт Codex `startup_timeout_sec` и `tool_timeout_sec`. Codex 
 - для `background_result` отличается только prompt-builder и текст fallback-ответа при пустом результате
 - после успешного распознавания каждого входящего `voice` объединённый текст распознавания сначала уходит отдельным outbound `transcript`, а затем тот же текст вместе с непустой подписью передаётся в `codex` как пользовательское сообщение
 - transport сам решает, как представить `transcript`; исходное голосовое сообщение повторно не прикладывается
+
+### MCP tools provider'ов
+
+Provider — standalone MCP-источник tools tenant'а, зарегистрированный в Router
+(см. Router `CONTRACT.md`, «Tool Provider»). Его tools доступны каждой runtime
+session Core.
+
+- При старте STDIO-сервер, после прогрева tools транспорта, один раз вызывает
+  `GET /api/v1/core/providers`. Кэша нет: список отражает online provider'ов на
+  момент старта MCP-сервера.
+- Каждый tool provider'а публикуется под именем `<provider name>__<tool name>`;
+  остальные поля tool не меняются, кроме нормализации пустого `properties`
+  (как для tools транспорта).
+- `tools/list` возвращает локальные, затем транспортные, затем tools
+  provider'ов в порядке ответа Router.
+- Если имя tool provider'а совпадает с локальным, транспортным или ранее
+  добавленным tool, весь список этого provider'а отбрасывается и журналируется;
+  остальные списки не затрагиваются.
+- Ошибка или таймаут `GET /api/v1/core/providers` журналируется и даёт список
+  без tools provider'ов. Таймаут — `provider_tools.list_timeout_seconds`,
+  по умолчанию 5 секунд.
+
+Вызов tool provider'а:
+
+- Core регистрирует ожидание в `TransportToolStore` по `RUNTIME_SID` и новому
+  `request_id`, затем вызывает `POST /api/v1/core/provider-call` с
+  `runtime_session_id`, `provider_id`, `request_id`, исходным `name`, `arguments`
+  (всегда JSON object) и `timeout_seconds = provider_tools.call_timeout_seconds`
+  (по умолчанию 60).
+- Ответ приходит ingress event'ом `kind=tool` и принимается тем же
+  `TransportToolStore::acceptResponse`, что и ответы транспорта.
+- `409 reason=provider_offline` от Router немедленно возвращает
+  `CallToolResult` с `isError=true` и error `{"code":"provider_offline",...}`.
+- Любая другая ошибка Router — `isError=true` с `code=provider_call_failed`.
+- Отсутствие ответа до `call_timeout_seconds` — `isError=true` с
+  `code=provider_timeout`.
+- `meta.result` и `meta.error` превращаются в `CallToolResult` так же, как для
+  tools транспорта.
 
 ## Входящие вложения
 
