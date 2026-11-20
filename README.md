@@ -429,12 +429,18 @@ set_response_delivery(mode: "text"|"voice", scope: "once"|"persistent")
 `name`, строковый `description` и object `inputSchema`; остальные MCP-поля сохраняются
 непрозрачно и без переименования. `tools/list` возвращает сначала локальные, затем
 транспортные tools. Любая коллизия имени отклоняет весь транспортный список.
+Для `inputSchema.type=object` Core гарантирует, что пустой или отсутствующий `properties`
+будет выдан MCP-клиенту как JSON object `{}`, а не array `[]`. Нормализация повторяется
+после чтения кэша, так как PHP associative JSON decode не различает `{}` и `[]`.
 
 Вызов известного транспортного tool отправляет:
 
 ```json
 {"runtime_session_id":"...","kind":"tool","text":"","attachments":[],"meta":{"type":"call","request_id":"...","name":"tool_name","arguments":{}}}
 ```
+
+Пустые MCP `params.arguments` всегда передаются транспорту как JSON object `{}`. JSON array `[]`
+на этой границе недопустим: по контракту MCP `arguments` — object.
 
 Таймаут ответа задаётся `transport_tools.call_timeout_seconds`, по умолчанию 50 секунд.
 `meta.result` — полный MCP `CallToolResult` без обёртки. `meta.error` со строковыми
