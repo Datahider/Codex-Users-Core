@@ -13,12 +13,15 @@ final class StdioServer
 
     private const SERVER_INSTRUCTIONS = 'Эта агентская сессия запущена внутри однопользовательского CodexGate Core. Сообщения приходят через внешний transport по единому протоколу; конкретный канал и исходная форма сообщения неизвестны, если не переданы явно. PATH содержит штатные shim-команды Core; попадание команды в shim, очередь или фон является ожидаемым успешным маршрутом и не основанием прекращать работу. Перед environment-dependent ответом или действием вызови get_core_environment. Пользователь не имеет доступа к локальной файловой системе компьютера агента: локальный путь или Markdown-ссылка не передают ему файл.';
 
+    public const LOCAL_TOOL_NAMES = ['get_core_environment', 'send_document', 'send_image', 'set_response_delivery'];
+
     public function __construct(
         private DocumentToolInterface $document_tool,
         private ImageToolInterface $image_tool,
         private ResponseDeliveryToolInterface $response_delivery_tool,
         private CoreEnvironmentToolInterface $core_environment_tool,
-        private ?TransportToolService $transport_tools = null
+        private ?TransportToolService $transport_tools = null,
+        private ?ProviderToolService $provider_tools = null
     )
     {
     }
@@ -26,7 +29,7 @@ final class StdioServer
     /** @param resource $input @param resource $output */
     public function run($input, $output): void
     {
-        $this->transport_tools?->warmup();
+        $this->warmupProviderTools();
         while (($line = fgets($input)) !== false) {
             $request = json_decode(trim($line), true);
             if (!is_array($request)) {
@@ -55,6 +58,20 @@ final class StdioServer
             }
             fflush($output);
         }
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    private function warmupProviderTools(): array
+    {
+        $transport_tools = $this->transport_tools?->warmup() ?? [];
+        if ($this->provider_tools === null) {
+            return [];
+        }
+
+        return $this->provider_tools->warmup(array_merge(
+            self::LOCAL_TOOL_NAMES,
+            array_map(static fn (array $tool): string => (string) $tool['name'], $transport_tools)
+        ));
     }
 
     /** @param array<string, mixed> $request @return array<string, mixed> */
@@ -123,13 +140,16 @@ final class StdioServer
                     'additionalProperties' => false,
                 ],
             ]];
-            return ['tools' => array_merge($local_tools, $this->transport_tools?->warmup() ?? [])];
+            return ['tools' => array_merge($local_tools, $this->transport_tools?->warmup() ?? [], $this->warmupProviderTools())];
         }
 
         if ($method === 'tools/call') {
             $params = is_array($request['params'] ?? null) ? $request['params'] : [];
             $name = (string) ($params['name'] ?? '');
-            if (!in_array($name, ['get_core_environment', 'send_document', 'send_image', 'set_response_delivery'], true)) {
+            if (!in_array($name, self::LOCAL_TOOL_NAMES, true)) {
+                if ($this->provider_tools?->hasTool($name)) {
+                    return $this->provider_tools->call($name, is_array($params['arguments'] ?? null) ? $params['arguments'] : []);
+                }
                 if ($this->transport_tools !== null) {
                     return $this->transport_tools->call($name, is_array($params['arguments'] ?? null) ? $params['arguments'] : []);
                 }

@@ -78,6 +78,12 @@ final class TransportToolStore
         return true;
     }
 
+    public function cancel(string $request_id): void
+    {
+        @unlink($this->pendingPath($request_id));
+        @unlink($this->responsePath($request_id));
+    }
+
     /** @return array<string, mixed>|null */
     public function await(string $request_id, float $timeout_seconds): ?array
     {

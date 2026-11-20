@@ -75,6 +75,37 @@ final class ApiClient
     }
 
     /**
+     * Returns the decoded JSON body together with any HTTP status, so callers can
+     * handle documented non-2xx answers. 401/403 still raise RouterAuthException.
+     *
+     * @param array<string, mixed>|object $payload
+     * @return array{status_code:int, body:array<string, mixed>}
+     */
+    public function postJsonWithStatus(string $path, array|object $payload): array
+    {
+        $body = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        if ($body === false) {
+            throw new RuntimeException("Cannot encode Router request body for {$path}");
+        }
+
+        try {
+            $response = $this->http->request('POST', $this->baseUrl . $path, $this->headers(), $body);
+        } catch (RuntimeException $e) {
+            throw new RouterUnavailableException($e->getMessage(), 0, $e);
+        }
+        $statusCode = (int) ($response['status_code'] ?? 0);
+        if ($statusCode === 401 || $statusCode === 403) {
+            throw new RouterAuthException("Router POST {$path} rejected credentials");
+        }
+        $decoded = json_decode((string) ($response['body'] ?? ''), true);
+        if (!is_array($decoded)) {
+            throw new RouterUnavailableException("Router POST {$path} returned invalid JSON");
+        }
+
+        return ['status_code' => $statusCode, 'body' => $decoded];
+    }
+
+    /**
      * @param array{status_code: int, body: string} $response
      * @return array<string, mixed>
      */

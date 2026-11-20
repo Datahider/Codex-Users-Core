@@ -10,6 +10,7 @@ use CodexRuntime\Document\DocumentSender;
 use CodexRuntime\Document\FileExchangeApiClient;
 use CodexRuntime\Mcp\StdioServer;
 use CodexRuntime\Mcp\CoreEnvironmentTool;
+use CodexRuntime\Mcp\ProviderToolService;
 use CodexRuntime\Mcp\TransportToolService;
 use CodexRuntime\Mcp\TransportToolStore;
 use CodexRuntime\Mcp\UnavailableFileTool;
@@ -18,6 +19,7 @@ use CodexRuntime\Image\ImageSender;
 use CodexRuntime\Router\ApiClient;
 use CodexRuntime\Router\CurlHttpClient;
 use CodexRuntime\Router\RouterDeliveryClient;
+use CodexRuntime\Router\RouterProviderClient;
 use CodexRuntime\RuntimePaths;
 use CodexRuntime\Logger;
 use CodexRuntime\JsonFileStore;
@@ -60,15 +62,28 @@ $core_environment = new CoreEnvironmentTool(
     $runtime_session_id,
     dirname(__DIR__)
 );
+$tool_store = new TransportToolStore($paths->transportToolsDir(), $logger);
 $transport_tools = new TransportToolService(
-    new TransportToolStore($paths->transportToolsDir(), $logger),
+    $tool_store,
     $delivery,
     $logger,
     $runtime_session_id,
-    ['get_core_environment', 'send_document', 'send_image', 'set_response_delivery'],
+    StdioServer::LOCAL_TOOL_NAMES,
     (float) $config->get('transport_tools', 'cache_ttl_seconds', 600),
     (float) $config->get('transport_tools', 'list_timeout_seconds', 5),
     (float) $config->get('transport_tools', 'call_timeout_seconds', 50)
 );
 
-(new StdioServer($document_sender, $image_sender, $response_delivery, $core_environment, $transport_tools))->run(STDIN, STDOUT);
+$provider_tools = new ProviderToolService(
+    $tool_store,
+    new RouterProviderClient(new ApiClient(
+        (string) $config->require('router', 'base_url'),
+        (string) $config->require('router', 'core_token'),
+        new CurlHttpClient((float) $config->get('provider_tools', 'list_timeout_seconds', 5))
+    )),
+    $logger,
+    $runtime_session_id,
+    (float) $config->get('provider_tools', 'call_timeout_seconds', 60)
+);
+
+(new StdioServer($document_sender, $image_sender, $response_delivery, $core_environment, $transport_tools, $provider_tools))->run(STDIN, STDOUT);

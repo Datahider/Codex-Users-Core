@@ -215,7 +215,7 @@ $http->responses[] = ['status_code' => 409, 'body' => '{"accepted":false,"reason
 assertSame('provider_offline', $router_client->call($call_payload), 'Router provider-call offline');
 $http->responses[] = ['status_code' => 404, 'body' => '{"accepted":false,"reason":"unknown_tool"}'];
 assertThrows(fn () => $router_client->call($call_payload), 'HTTP 404', 'Router provider-call other error');
-$http->responses[] = ['status_code' => 200, 'body' => '{"providers":{}}'];
+$http->responses[] = ['status_code' => 200, 'body' => '{"providers":"x"}'];
 assertThrows(fn () => $router_client->listProviders(), 'invalid providers', 'Router invalid providers response');
 
 fwrite(STDOUT, "Provider MCP tools smoke: OK\n");

@@ -50,6 +50,10 @@ return [
         'list_timeout_seconds' => 5,
         'call_timeout_seconds' => 50,
     ],
+    'provider_tools' => [
+        'list_timeout_seconds' => 5,
+        'call_timeout_seconds' => 60,
+    ],
     'transcription' => [
         'api_key' => '',
         'model' => 'gpt-transcribe',

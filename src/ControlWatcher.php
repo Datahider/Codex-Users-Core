@@ -10,6 +10,7 @@ use DateTimeImmutable;
 use RuntimeException;
 use Throwable;
 use CodexRuntime\Voice\VoiceCommandServiceInterface;
+use CodexRuntime\Router\ProviderEnrollmentServiceInterface;
 use CodexRuntime\Router\TransportEnrollmentServiceInterface;
 
 final class ControlWatcher
@@ -38,7 +39,8 @@ final class ControlWatcher
         ?CodexModelCatalog $model_catalog = null,
         ?CodexDeviceAuthInterface $device_auth = null,
         ?ClaudeSubscriptionAuthInterface $claude_auth = null,
-        private ?TransportEnrollmentServiceInterface $transport_enrollment = null
+        private ?TransportEnrollmentServiceInterface $transport_enrollment = null,
+        private ?ProviderEnrollmentServiceInterface $provider_enrollment = null
     ) {
         $this->model_preferences = $model_preferences ?? new ModelPreferenceStore($stateStore, $config);
         $this->model_catalog = $model_catalog ?? new CodexModelCatalog($config);
@@ -250,6 +252,10 @@ final class ControlWatcher
             return $this->processOnecCommand($command, $channelId, $sessionId, $text);
         }
 
+        if (preg_match('/^\/mcp(?:@\S+)?(?:\s|$)/ui', $text)) {
+            return $this->processMcpCommand($command, $channelId, $sessionId, $text);
+        }
+
         if (preg_match('/^\/kill(?:@\S+)?(?:\s|$)/ui', $text)) {
             return $this->processKillCommand($command, $channelId, $sessionId, $text);
         }
@@ -366,6 +372,43 @@ final class ControlWatcher
             return $this->commandResult($command, $channelId, $runtimeSessionId, true, ['mode' => 'created']);
         } catch (Throwable $exception) {
             $message = 'Не удалось получить код подключения 1С: ' . $exception->getMessage();
+            $this->transport->sendSystem($runtimeSessionId, $message);
+            return $this->commandResult($command, $channelId, $runtimeSessionId, false, ['mode' => 'failed', 'stderr' => $exception->getMessage()]);
+        }
+    }
+
+    /** @param array<string, mixed> $command @return array<string, mixed> */
+    private function processMcpCommand(array $command, int|string $channelId, string $runtimeSessionId, string $text): array
+    {
+        if (!preg_match('/^\/mcp(?:@\S+)?$/ui', trim($text))) {
+            $message = 'Команда /mcp не принимает аргументов.';
+            $this->transport->sendSystem($runtimeSessionId, $message);
+            return $this->commandResult($command, $channelId, $runtimeSessionId, false, ['mode' => 'invalid_arguments', 'stderr' => $message]);
+        }
+
+        $meta = $this->commandMeta($command);
+        if (($meta['chat_type'] ?? null) !== 'private') {
+            $message = 'Команда /mcp работает только в личном чате.';
+            $this->transport->sendSystem($runtimeSessionId, $message);
+            return $this->commandResult($command, $channelId, $runtimeSessionId, false, ['mode' => 'private_only', 'stderr' => $message]);
+        }
+
+        try {
+            if ($this->provider_enrollment === null) {
+                throw new RuntimeException('сервис подключения MCP provider не настроен');
+            }
+            $enrollment = $this->provider_enrollment->createCode();
+            $expires_at = (new DateTimeImmutable($enrollment['expires_at']))
+                ->setTimezone(new \DateTimeZone('Europe/Moscow'))
+                ->format('H:i:s d.m.Y');
+            $this->transport->sendSystem(
+                $runtimeSessionId,
+                "Код подключения MCP provider: `{$enrollment['enrollment_code']}`\n\n"
+                . "Введите его в настройках provider (например, расширения «Гоша Chrome»). Код действует до {$expires_at} (МСК)."
+            );
+            return $this->commandResult($command, $channelId, $runtimeSessionId, true, ['mode' => 'created']);
+        } catch (Throwable $exception) {
+            $message = 'Не удалось получить код подключения MCP provider: ' . $exception->getMessage();
             $this->transport->sendSystem($runtimeSessionId, $message);
             return $this->commandResult($command, $channelId, $runtimeSessionId, false, ['mode' => 'failed', 'stderr' => $exception->getMessage()]);
         }
