@@ -84,8 +84,9 @@ assertTrue(is_object($tools_b[0]['inputSchema']['properties'] ?? null), 'empty a
 
 $events_after_first_list = count($sender->events);
 $service_a_cached = new TransportToolService($store, $sender, $logger, 'session-a', $local_names, 600, 1.0, 1.0);
-assertSame($tools_a, $service_a_cached->warmup(), 'cached list');
-assertTrue(is_object($service_a_cached->warmup()[0]['inputSchema']['properties'] ?? null), 'cached properties restored as JSON object');
+$cached_tools_a = $service_a_cached->warmup();
+assertSame(json_encode($tools_a, JSON_THROW_ON_ERROR), json_encode($cached_tools_a, JSON_THROW_ON_ERROR), 'cached list');
+assertTrue(is_object($cached_tools_a[0]['inputSchema']['properties'] ?? null), 'cached properties restored as JSON object');
 assertSame($events_after_first_list, count($sender->events), 'cache suppresses outbound list');
 
 $empty = new TransportToolService($store, $sender, $logger, 'session-empty', $local_names, 600, 1.0, 1.0);
@@ -107,7 +108,7 @@ $error_result = $error_service->call('remote_error', []);
 assertSame(true, $error_result['isError'] ?? null, 'transport error is tool result');
 $empty_call_event = $sender->events[array_key_last($sender->events)];
 assertTrue(is_object($empty_call_event['meta']['arguments'] ?? null), 'empty tool arguments serialized as JSON object');
-assertContains('"arguments":{}', json_encode($empty_call_event['meta'], JSON_THROW_ON_ERROR), 'empty arguments JSON shape');
+assertTrue(str_contains(json_encode($empty_call_event['meta'], JSON_THROW_ON_ERROR), '"arguments":{}'), 'empty arguments JSON shape');
 assertSame(
     '{"code":"denied","message":"No","data":{"reason":7}}',
     $error_result['content'][0]['text'] ?? null,

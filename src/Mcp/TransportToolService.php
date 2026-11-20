@@ -38,14 +38,14 @@ final class TransportToolService
         $this->warmed = true;
         $cached = $this->store->readCache($this->runtime_session_id);
         if ($cached !== null) {
-            return $this->tools = $cached['tools'];
+            return $this->tools = $this->normalizeTools($cached['tools']);
         }
 
         $lock = $this->store->acquireListLock($this->runtime_session_id);
         try {
             $cached = $this->store->readCache($this->runtime_session_id);
             if ($cached !== null) {
-                return $this->tools = $cached['tools'];
+                return $this->tools = $this->normalizeTools($cached['tools']);
             }
             if (!$lock['leader']) {
                 return $this->tools = [];
@@ -82,7 +82,7 @@ final class TransportToolService
             'type' => 'call',
             'request_id' => $request_id,
             'name' => $name,
-            'arguments' => $arguments,
+            'arguments' => $arguments === [] ? (object) [] : $arguments,
         ]);
         $response = $this->store->await($request_id, $this->call_timeout_seconds);
         if ($response === null) {
@@ -121,8 +121,15 @@ final class TransportToolService
         if (($response['type'] ?? null) !== 'list' || ($response['request_id'] ?? null) !== $request_id || !is_array($response['tools'] ?? null)) {
             throw new RuntimeException('Invalid transport tool list response');
         }
+        return $this->normalizeTools($response['tools']);
+    }
+
+    /** @param array<int, mixed> $tools @return array<int, array<string, mixed>> */
+    private function normalizeTools(array $tools): array
+    {
         $names = [];
-        foreach ($response['tools'] as $tool) {
+        $normalized = [];
+        foreach ($tools as $tool) {
             if (!is_array($tool)
                 || trim((string) ($tool['name'] ?? '')) === ''
                 || !is_string($tool['description'] ?? null)
@@ -133,9 +140,20 @@ final class TransportToolService
             if (in_array($name, $this->local_tool_names, true) || isset($names[$name])) {
                 throw new RuntimeException("Transport tool name collision: {$name}");
             }
+            if (($tool['inputSchema']['type'] ?? null) === 'object') {
+                $properties = $tool['inputSchema']['properties'] ?? [];
+                if ($properties === []) {
+                    $tool['inputSchema']['properties'] = (object) [];
+                } elseif (!is_array($properties) && !is_object($properties)) {
+                    throw new RuntimeException("Transport tool properties must be an object: {$name}");
+                } elseif (is_array($properties) && array_is_list($properties)) {
+                    throw new RuntimeException("Transport tool properties must be an object: {$name}");
+                }
+            }
             $names[$name] = true;
+            $normalized[] = $tool;
         }
-        return array_values($response['tools']);
+        return $normalized;
     }
 
     private function validError(mixed $error): bool
