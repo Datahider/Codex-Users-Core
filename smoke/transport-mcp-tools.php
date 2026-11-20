@@ -27,7 +27,7 @@ $sender = new class($store) implements ToolEventSenderInterface {
         'session-b' => [[
             'name' => 'remote_b',
             'description' => 'B',
-            'inputSchema' => ['type' => 'object'],
+            'inputSchema' => ['type' => 'object', 'properties' => []],
         ]],
         'session-empty' => [],
         'session-call-timeout' => [[
@@ -75,13 +75,17 @@ $service_a = new TransportToolService($store, $sender, $logger, 'session-a', $lo
 $tools_a = $service_a->warmup();
 assertSame('remote_a', $tools_a[0]['name'] ?? null, 'session A list');
 assertSame(['readOnlyHint' => true], $tools_a[0]['annotations'] ?? null, 'opaque standard tool fields');
+assertTrue(is_object($tools_a[0]['inputSchema']['properties'] ?? null), 'missing object properties normalized to JSON object');
 
 $service_b = new TransportToolService($store, $sender, $logger, 'session-b', $local_names, 600, 1.0, 1.0);
-assertSame('remote_b', $service_b->warmup()[0]['name'] ?? null, 'session B list');
+$tools_b = $service_b->warmup();
+assertSame('remote_b', $tools_b[0]['name'] ?? null, 'session B list');
+assertTrue(is_object($tools_b[0]['inputSchema']['properties'] ?? null), 'empty array properties normalized to JSON object');
 
 $events_after_first_list = count($sender->events);
 $service_a_cached = new TransportToolService($store, $sender, $logger, 'session-a', $local_names, 600, 1.0, 1.0);
 assertSame($tools_a, $service_a_cached->warmup(), 'cached list');
+assertTrue(is_object($service_a_cached->warmup()[0]['inputSchema']['properties'] ?? null), 'cached properties restored as JSON object');
 assertSame($events_after_first_list, count($sender->events), 'cache suppresses outbound list');
 
 $empty = new TransportToolService($store, $sender, $logger, 'session-empty', $local_names, 600, 1.0, 1.0);
@@ -101,6 +105,9 @@ $error_service = new TransportToolService($store, $sender, $logger, 'session-err
 $error_service->warmup();
 $error_result = $error_service->call('remote_error', []);
 assertSame(true, $error_result['isError'] ?? null, 'transport error is tool result');
+$empty_call_event = $sender->events[array_key_last($sender->events)];
+assertTrue(is_object($empty_call_event['meta']['arguments'] ?? null), 'empty tool arguments serialized as JSON object');
+assertContains('"arguments":{}', json_encode($empty_call_event['meta'], JSON_THROW_ON_ERROR), 'empty arguments JSON shape');
 assertSame(
     '{"code":"denied","message":"No","data":{"reason":7}}',
     $error_result['content'][0]['text'] ?? null,
