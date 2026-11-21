@@ -38,7 +38,7 @@ $logger = new Logger((string) $config->get('storage', 'log_file', $paths->logFil
 $delivery = new RouterDeliveryClient(new ApiClient(
     (string) $config->require('router', 'base_url'),
     (string) $config->require('router', 'core_token'),
-    new CurlHttpClient()
+    CurlHttpClient::fromConfig($config)
 ), $logger, (int) $config->get('router', 'retry_unavailable_after_seconds', 15));
 $missing_file_exchange = (new OptionalFeatureConfig($config))->missingFileExchangeValues();
 if ($missing_file_exchange === []) {
@@ -79,7 +79,13 @@ $provider_tools = new ProviderToolService(
     new RouterProviderClient(new ApiClient(
         (string) $config->require('router', 'base_url'),
         (string) $config->require('router', 'core_token'),
-        new CurlHttpClient((float) $config->get('provider_tools', 'list_timeout_seconds', 5))
+        new CurlHttpClient(
+            (float) $config->get('provider_tools', 'list_timeout_seconds', 5),
+            min(
+                (float) $config->get('router', 'connect_timeout_seconds', CurlHttpClient::CONNECT_TIMEOUT_SECONDS),
+                (float) $config->get('provider_tools', 'list_timeout_seconds', 5)
+            )
+        )
     )),
     $logger,
     $runtime_session_id,

@@ -210,7 +210,7 @@ $stateStore = new JsonFileStore((string) $config->get('storage', 'manager_state_
 $api = new ApiClient(
     (string) $config->require('router', 'base_url'),
     (string) $config->require('router', 'core_token'),
-    new CurlHttpClient()
+    CurlHttpClient::fromConfig($config)
 );
 $retrySeconds = (int) $config->get('router', 'retry_unavailable_after_seconds', 15);
 $transport = new RouterTransportClient($api, $logger, $retrySeconds);
@@ -289,7 +289,7 @@ $logger = new Logger((string) $config->get('storage', 'log_file', $paths->logFil
 $source = new CoreEventSource(new ApiClient(
     (string) $config->require('router', 'base_url'),
     (string) $config->require('router', 'core_token'),
-    new CurlHttpClient()
+    CurlHttpClient::fromConfig($config)
 ));
 $events = new EventRepository($config);
 $controls = new ControlIngress(new CommandRepository($config));
@@ -364,7 +364,7 @@ $stateStore = new JsonFileStore((string) $config->get('storage', 'manager_state_
 $api = new ApiClient(
     (string) $config->require('router', 'base_url'),
     (string) $config->require('router', 'core_token'),
-    new CurlHttpClient()
+    CurlHttpClient::fromConfig($config)
 );
 $retrySeconds = (int) $config->get('router', 'retry_unavailable_after_seconds', 15);
 $transport = new RouterTransportClient($api, $logger, $retrySeconds);

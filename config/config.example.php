@@ -40,6 +40,9 @@ return [
     'router' => [
         'base_url' => 'https://cdx-router.botmeister.ru',
         'core_token' => '',
+        'connect_timeout_seconds' => 15,
+        'request_timeout_seconds' => 40,
+        'retry_unavailable_after_seconds' => 15,
     ],
     'file_exchange' => [
         'base_url' => 'https://files.ioannidis.ru',
