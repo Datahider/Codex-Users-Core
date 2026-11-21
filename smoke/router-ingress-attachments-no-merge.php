@@ -73,20 +73,18 @@ PHP);
             'type' => 'user_message',
             'session_id' => 'cli_main:session-42',
             'text' => 'first',
-            'meta' => [
-                'attachments' => [],
-            ],
+            'attachments' => [],
+            'meta' => [],
         ],
         [
             'router_event_id' => 502,
             'type' => 'user_message',
             'session_id' => 'cli_main:session-42',
             'text' => '',
-            'meta' => [
-                'attachments' => [
-                    ['url' => 'https://files.ioannidis.ru/GPVn'],
-                ],
+            'attachments' => [
+                ['url' => 'https://files.ioannidis.ru/GPVn'],
             ],
+            'meta' => [],
         ],
     ]);
 
